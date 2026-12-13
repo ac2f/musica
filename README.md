@@ -21,7 +21,7 @@ Uygulama `docs/` klasöründe, derleme adımı olmayan statik bir PWA'dır. GitH
    Depoda gizli bilgi yok.
 3. **Settings → Pages → Build and deployment**:
    - Source: **Deploy from a branch**
-   - Branch: **master** (ya da bu çalışmanın dalı `claude/determined-mccarthy-4mrdh9`), klasör: **/docs** → **Save**
+   - Branch: **master**, klasör: **/docs** → **Save**
 4. 1–2 dakika sonra uygulama `https://ac2f.github.io/musica/` adresinde yayında olur.
 5. Ana ekrana ekle:
    - **iPhone (Safari):** Paylaş → Ana Ekrana Ekle
@@ -59,3 +59,6 @@ npm test               # birim testleri (DSP, benzerlik, link ayrıştırma)
 node tests/e2e.mjs     # gerçek API'lerle uçtan uca test (Playwright, telefon görünümü)
 npm run serve          # http://localhost:8080
 ```
+
+Tüm geliştirme doğrudan `master` dalında yapılır. GitHub Pages da bu daldaki `docs/` klasöründen yayınlanır,
+yani `master`'a gönderilen her güncelleme 1–2 dakika içinde uygulamaya yansır.
