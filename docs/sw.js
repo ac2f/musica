@@ -1,6 +1,6 @@
 // App-shell cache. API calls and previews always go to the network
 // (audio features are cached separately in IndexedDB).
-const CACHE = 'musica-v1';
+const CACHE = 'musica-v1.0.1';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
   'js/app.js', 'js/audio.js', 'js/candidates.js', 'js/features.js', 'js/similarity.js', 'js/sources.js', 'js/store.js', 'js/worker.js'];
 
