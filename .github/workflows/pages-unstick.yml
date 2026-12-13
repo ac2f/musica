@@ -1,0 +1,35 @@
+# Takılı kalan GitHub Pages yayınlarını iptal eder ve yeni bir yayın başlatır.
+# Telefondan: Actions → "Pages kurtarma" → Run workflow.
+name: Pages kurtarma
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/pages-unstick.yml']
+permissions:
+  pages: write
+  deployments: read
+  contents: read
+jobs:
+  unstick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Takılı yayınları iptal et ve yeniden yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          now=$(date +%s)
+          for row in $(gh api "repos/$REPO/deployments?environment=github-pages&per_page=20" --jq '.[] | "\(.id),\(.sha),\(.created_at)"'); do
+            IFS=, read -r id sha created <<< "$row"
+            state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // "none"')
+            age=$(( now - $(date -d "$created" +%s) ))
+            echo "deployment $id sha=$sha state=$state age=${age}s"
+            if [[ "$state" =~ ^(in_progress|queued|waiting|pending)$ ]] && (( age > 600 )); then
+              echo "→ iptal ediliyor: $sha"
+              gh api -X POST "repos/$REPO/pages/deployments/$sha/cancel" || true
+            fi
+          done
+          sleep 5
+          echo "Yeni Pages yayını isteniyor"
+          gh api -X POST "repos/$REPO/pages/builds" || true
