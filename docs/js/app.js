@@ -1,23 +1,20 @@
 import { searchTracks, parseLink, resolveLink, spotifySearchUrl, appleSearchUrl, appleMusicLink } from './sources.js';
 import { candidatePool } from './candidates.js';
-import { featuresFor } from './audio.js';
-import { GROUPS, DEFAULT_WEIGHTS, rank, explain } from './similarity.js';
+import { featuresFor, initAnalysis } from './audio.js';
+import { GROUPS, DEFAULT_WEIGHTS, PRESETS, rank, explain, moodTags } from './similarity.js';
 import { keyName } from './features.js';
 import { load, save } from './store.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const COLORS = { timbre: 'var(--g1)', texture: 'var(--g2)', rhythm: 'var(--g3)', harmony: 'var(--g4)', energy: 'var(--g5)' };
-const PRESETS = [
-  { id: 'balanced', label: 'Dengeli', w: DEFAULT_WEIGHTS },
-  { id: 'sound', label: 'Ses rengi', w: { timbre: 1.6, texture: 1.3, rhythm: 0.4, harmony: 0.3, energy: 0.5 } },
-  { id: 'groove', label: 'Groove', w: { timbre: 0.6, texture: 0.6, rhythm: 1.8, harmony: 0.2, energy: 1 } },
-  { id: 'mood', label: 'Duygu', w: { timbre: 0.7, texture: 0.5, rhythm: 0.6, harmony: 1.6, energy: 1.2 } },
-];
+const COLORS = { feel: 'var(--g0)', style: 'var(--g6)', timbre: 'var(--g1)', texture: 'var(--g2)', rhythm: 'var(--g3)', harmony: 'var(--g4)', energy: 'var(--g5)' };
+// ?ml=off|wasm|webgl|cpu (debug / slow devices)
+const ML_BACKEND = new URLSearchParams(location.search).get('ml') || 'auto';
 
 const state = {
   seeds: load('seeds', []),
-  weights: { ...DEFAULT_WEIGHTS, ...load('weights', {}) },
+  weights: (() => { const w = load('weights', {}); return w.feel == null ? { ...DEFAULT_WEIGHTS } : { ...DEFAULT_WEIGHTS, ...w }; })(),
+  ml: null,
   analysed: [],
   ranked: [],
   favs: load('favs', []),
@@ -105,7 +102,8 @@ function renderSeeds() {
   $('#seeds').innerHTML = state.seeds.map((s) => {
     remember(s);
     const f = s.features;
-    const meta = f ? `${Math.round(f.bpm)} BPM · ${keyName(f)}` : esc(s.album);
+    const tags = f?.ml ? ` · ${esc(moodTags(f.ml).join(', '))}` : '';
+    const meta = f ? `${Math.round(f.bpm)} BPM · ${esc(keyName(f))}${tags}` : esc(s.album);
     return `<div class="track seed">${coverBtn(s)}<div><div class="t-title">${esc(s.title)}</div><div class="t-artist">${esc(s.artist)}</div><div class="meta">${meta}</div></div><button class="x" data-act="unseed" data-id="${esc(s.id)}" aria-label="Kaldır">×</button></div>`;
   }).join('');
 }
@@ -139,6 +137,10 @@ async function discover() {
   $('#progress').hidden = false;
   $('#results-area').hidden = true;
   $('#empty').hidden = true;
+  setProgress(0, 'Analiz motoru hazırlanıyor');
+  const info = await initAnalysis({ backend: ML_BACKEND, status: (st) => { if (st === 'model') setProgress(0, 'Duygu modeli yükleniyor (ilk seferde ~6 MB, sonra önbellekte)'); } });
+  state.ml = info;
+  if (!info.ok && ML_BACKEND !== 'off') toast('Duygu modeli bu cihazda açılamadı; yalnızca ses ölçümleriyle sıralanıyor');
   setProgress(0, 'Başlangıç şarkıları analiz ediliyor');
 
   try {
@@ -252,11 +254,13 @@ function resultRow(t, seed) {
   let why = '';
   if (seed && t.groups) {
     const ex = explain(seed, t);
-    why = `<div class="why">En çok ${esc(ex.best.join(' ve '))} benziyor · ${Math.round(f.bpm)} BPM (seçilen: ${ex.tempo[0]}) · ${esc(keyName(f))} · <span title="Aday kaynağı">${esc(t.via)}</span></div>`;
+    const mood = f.ml ? `His: ${esc(moodTags(f.ml).join(', '))} · ` : '';
+    why = `<div class="why">${mood}en çok ${esc(ex.best.join(' ve '))} benziyor · ${Math.round(f.bpm)} BPM (seçilen: ${ex.tempo[0]}) · ${esc(keyName(f))} · <span title="Aday kaynağı">${esc(t.via)}</span></div>`;
   } else if (f) {
-    why = `<div class="why">${Math.round(f.bpm)} BPM · ${esc(keyName(f))}</div>`;
+    const mood = f.ml ? `His: ${esc(moodTags(f.ml).join(', '))} · ` : '';
+    why = `<div class="why">${mood}${Math.round(f.bpm)} BPM · ${esc(keyName(f))}</div>`;
   }
-  const bars = t.groups ? `<div class="gbars">${GROUPS.map((g) => `<div class="gbar">${g.label}<i><b style="width:${Math.round(t.groups[g.id] * 100)}%;background:${COLORS[g.id]}"></b></i></div>`).join('')}</div>` : '';
+  const bars = t.groups ? `<div class="gbars">${GROUPS.filter((g) => t.groups[g.id] != null).map((g) => `<div class="gbar">${g.label}<i><b style="width:${Math.round(t.groups[g.id] * 100)}%;background:${COLORS[g.id]}"></b></i></div>`).join('')}</div>` : '';
   const score = t.score != null ? `<div class="score">${Math.round(t.score * 100)}<small>benzerlik</small></div>` : '<div></div>';
   return `<li class="res">${coverBtn(t)}<div><div class="t-title">${esc(t.title)}</div><div class="t-artist">${esc(t.artist)}</div></div>${score}${bars}${why}${actions(t)}</li>`;
 }
@@ -264,7 +268,7 @@ function resultRow(t, seed) {
 function renderResults() {
   $('#results-area').hidden = !state.ranked.length;
   const seed = state.seeds[0];
-  $('#results-title').textContent = state.seeds.length > 1 ? 'Seçilen şarkıların karışımına en çok benzeyenler' : `“${seed?.title}” şarkısına sesi en çok benzeyenler`;
+  $('#results-title').textContent = state.seeds.length > 1 ? 'Seçilen şarkıların karışımına en yakın olanlar' : `“${seed?.title}” ile en yakın hissi verenler`;
   $('#results').innerHTML = state.ranked.map((t) => resultRow(t, seed)).join('');
 }
 

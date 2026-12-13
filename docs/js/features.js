@@ -2,7 +2,7 @@
 // Web Worker and in Node tests alike.
 // Input: mono Float32Array at `sr` Hz (22050 expected). Output: plain object.
 
-export const FEATURE_VERSION = 3;
+export const FEATURE_VERSION = 4;
 
 const N = 2048;
 const HOP = 512;

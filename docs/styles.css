@@ -9,7 +9,7 @@
   --muted: #6d625b;
   --accent: #1a1411;
   --accent-ink: #ffffff;
-  --g1: #e8452c; --g2: #f29b38; --g3: #2f9be0; --g4: #8b5cf6; --g5: #1fb58f;
+  --g0: #d6336c; --g6: #5b4bdb; --g1: #e8452c; --g2: #f29b38; --g3: #2f9be0; --g4: #8b5cf6; --g5: #1fb58f;
   --font: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -104,7 +104,7 @@ input[type=range] { width: 100%; accent-color: var(--band); height: 32px; }
 .res + .res { margin-top: 10px; }
 .score { font-size: 26px; font-weight: 900; font-stretch: 110%; line-height: 1; text-align: right; font-variant-numeric: tabular-nums; }
 .score small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
-.gbars { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.gbars { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
 .gbar { font-size: 11px; color: var(--muted); }
 .gbar i { display: block; height: 6px; border-radius: 9px; background: var(--line); overflow: hidden; margin-top: 3px; }
 .gbar i b { display: block; height: 100%; border-radius: 9px; }

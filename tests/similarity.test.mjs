@@ -46,3 +46,18 @@ test('parses shared links', () => {
   assert.deepEqual(parseLink('https://www.deezer.com/tr/track/138546809'), { kind: 'deezer', id: '138546809' });
   assert.equal(parseLink('radiohead'), null);
 });
+
+test('emotion gate: opposite mood loses even with identical sound', () => {
+  const base = extractFeatures(tone(220, 100, 0.5, 12, 1), SR);
+  const dark = { emb: Array(200).fill(0).map((_, i) => Math.sin(i)), mood: { happy: 0.05, sad: 0.8, relaxed: 0.9, aggressive: 0.02, party: 0.01 }, valence: 3.9, arousal: 3.8 };
+  const happy = { emb: Array(200).fill(0).map((_, i) => Math.sin(i)), mood: { happy: 0.98, sad: 0.05, relaxed: 0.1, aggressive: 0.1, party: 0.7 }, valence: 6.2, arousal: 6.0 };
+  const other = { emb: Array(200).fill(0).map((_, i) => Math.cos(i * 1.3)), mood: { happy: 0.1, sad: 0.7, relaxed: 0.85, aggressive: 0.01, party: 0.02 }, valence: 4.1, arousal: 4.0 };
+  const seed = { id: 's', features: { ...base, ml: dark } };
+  const sameSoundHappy = { id: 'happy', features: { ...base, ml: happy } };
+  const diffSoundSameFeel = { id: 'feel', features: { ...extractFeatures(tone(330, 140, 0.9, 12, 5), SR), ml: other } };
+  const filler = [1, 2, 3].map((k) => ({ id: `f${k}`, features: { ...extractFeatures(tone(150 + k * 60, 90 + k * 15, 0.3 + k * 0.15, 12, k + 10), SR), ml: { ...other, emb: other.emb.map((v, i) => v * Math.cos(i * k)) } } }));
+  const r = rank([seed], [sameSoundHappy, diffSoundSameFeel, ...filler]);
+  const pos = (id) => r.findIndex((x) => x.id === id);
+  assert.ok(pos('feel') < pos('happy'), r.map((x) => `${x.id}:${x.score.toFixed(2)}`).join(' '));
+  assert.ok(r.find((x) => x.id === 'happy').groups.feel < 0.05);
+});

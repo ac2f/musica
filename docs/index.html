@@ -29,7 +29,7 @@
         <button role="tab" id="tab-favs" aria-selected="false">Kaydedilenler <span id="fav-count"></span></button>
       </nav>
     </div>
-    <p class="lede">Bir şarkı seç. Musica aday şarkıların önizlemelerini telefonunda dinler ve <b>sesi</b> en çok benzeyenleri bulur: tını, ritim, armoni, enerji. Tür etiketlerine ya da başkalarının dinlediklerine bakmaz.</p>
+    <p class="lede">Bir şarkı seç. Musica aday şarkıların önizlemelerini telefonunda dinler ve <b>hissettirdiği</b> en yakın olanları bulur: duygu, müzikal karakter, ritim ve ses rengi. Tür etiketlerine ya da başkalarının dinlediklerine bakmaz.</p>
     <form id="search-form" class="search" autocomplete="off">
       <label for="q" class="sr">Şarkı ara</label>
       <input id="q" name="q" type="search" enterkeyhint="search" placeholder="Şarkı adı ya da Spotify / Apple linki">
@@ -74,7 +74,7 @@
 
   <section id="results-area" hidden>
     <div class="row-head">
-      <h2 id="results-title">Sesine en çok benzeyenler</h2>
+      <h2 id="results-title">En yakın hissi verenler</h2>
       <button id="copy-results" class="link">Listeyi kopyala</button>
     </div>
     <ol id="results" class="results"></ol>
@@ -83,8 +83,8 @@
   <section id="empty" class="empty">
     <div class="how">
       <div><b>1</b><span>Şarkıyı ara ya da Spotify / Apple Music linkini yapıştır. Android'de Spotify'dan <i>Paylaş → Musica</i> da olur.</span></div>
-      <div><b>2</b><span>Musica benzer sanatçıların, onların çevresinin ve tür listelerinin 30 saniyelik önizlemelerini indirip analiz eder.</span></div>
-      <div><b>3</b><span>Sonuçlar ses parmak izine göre sıralanır. Ağırlıkları değiştirince liste anında yeniden sıralanır.</span></div>
+      <div><b>2</b><span>Musica şarkıyı içeren çalma listelerinden, benzer sanatçılardan ve onların çevresinden adaylar toplar; 30 saniyelik önizlemeleri bir duygu modeli ve ses ölçümleriyle analiz eder.</span></div>
+      <div><b>3</b><span>Varsayılan “Aynı his” ayarı, farklı türlerde de olsa aynı duyguyu taşıyan şarkıları öne çıkarır. Ağırlıkları değiştirince liste anında yeniden sıralanır.</span></div>
     </div>
   </section>
 </main>
@@ -99,9 +99,9 @@
 </main>
 
 <footer class="wrap foot muted small">
-  Veri: Deezer ve iTunes açık API'leri. Analiz tamamen cihazında yapılır, sunucu yok.
+  Veri: Deezer ve iTunes açık API'leri. Duygu modeli: Essentia MusiCNN (MTG, Universitat Pompeu Fabra, CC BY-NC-ND 4.0). Analiz tamamen cihazında yapılır, sunucu yok.
   <span id="install-hint"></span>
-  <span>Sürüm 1.0.1</span>
+  <span>Sürüm 1.1.0</span>
 </footer>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

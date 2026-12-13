@@ -74,17 +74,46 @@ export async function* candidatePool(seeds, opts = {}) {
     genreList.sort(() => Math.random() - 0.5);
   }
 
-  // 2) interleave: level1 artist tops, radio, level2 artist tops, genre chart
+  // human-curated playlists that contain the seed: same vibe, wider range of artists
+  onStatus('Şarkıyı içeren çalma listeleri taranıyor');
+  const playlistLists = [];
+  for (const s of seeds) {
+    const found = new Map();
+    for (const q of [`${s.artist} ${s.title}`, s.title]) {
+      const pl = await safe(deezer('/search/playlist', { q, limit: 15 }));
+      for (const p of pl?.data || []) if ((p.nb_tracks || 0) >= 8 && (p.nb_tracks || 0) <= 400) found.set(p.id, p);
+    }
+    let used = 0;
+    for (const p of [...found.values()].slice(0, 10)) {
+      if (used >= (wide ? 6 : 3)) break;
+      const tr = await safe(deezer(`/playlist/${p.id}/tracks`, { limit: 100 }));
+      const raw = tr?.data || [];
+      // only trust playlists that really contain the seed (search is by name; the seed's copy may lack a preview)
+      const seedKey = key(s);
+      if (!raw.some((t) => t.id === s.dzId || key({ artist: t.artist?.name || '', title: t.title_short || t.title || '' }) === seedKey)) continue;
+      const items = raw.map((t) => normTrack(t, `“${p.title}” listesi`)).filter(Boolean);
+      const others = items.filter((t) => !seedArtists.has(t.artistId));
+      if (others.length < 3) continue;
+      playlistLists.push(others.sort(() => Math.random() - 0.5).slice(0, 12));
+      used++;
+    }
+  }
+  // round-robin across playlists
+  const playlist = [];
+  for (let i = 0; playlistLists.some((l) => i < l.length); i++) for (const l of playlistLists) if (i < l.length) playlist.push(l[i]);
+
+  // 2) interleave: playlists, level1 artist tops, radio, level2 artist tops, genre chart
   onStatus('Aday şarkılar toplanıyor');
   const radio = radioLists.flat();
   const l2 = level2.sort(() => Math.random() - 0.5);
-  let i1 = 0, i2 = 0, ir = 0, ig = 0;
+  let i1 = 0, i2 = 0, ir = 0, ig = 0, ip = 0;
   const topOf = async (a) => {
     const r = await safe(deezer(`/artist/${a.id}/top`, { limit: 8 }));
     return pickTop((r?.data || []).map((t) => normTrack(t, a.via)).filter(Boolean), perArtist);
   };
   while (emitted < size) {
     let progressed = false;
+    for (let k = 0; k < 3 && ip < playlist.length; k++, ip++) { progressed = true; if (emitted < size && accept(playlist[ip])) yield playlist[ip]; }
     if (i1 < level1.length) { progressed = true; for (const t of await topOf(level1[i1++])) if (emitted < size && accept(t)) yield t; }
     for (let k = 0; k < 2 && ir < radio.length; k++, ir++) { progressed = true; if (emitted < size && accept(radio[ir])) yield radio[ir]; }
     if (wide && i2 < l2.length) { progressed = true; for (const t of await topOf(l2[i2++])) if (emitted < size && accept(t)) yield t; }

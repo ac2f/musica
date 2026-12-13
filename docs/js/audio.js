@@ -1,7 +1,6 @@
-// Download a 30 s preview, decode it on the phone, hand mono 22.05 kHz PCM to a worker.
+// Download a 30 s preview, decode it on the phone, hand mono PCM to the analysis worker.
 import { getFeatures, putFeatures } from './store.js';
 
-const TARGET_SR = 22050;
 let decodeCtx = null;
 
 function ctx() {
@@ -20,48 +19,47 @@ function decode(buf) {
   });
 }
 
-function toMono22k(ab) {
+function toMono(ab) {
   const n = ab.length, ch = ab.numberOfChannels;
+  if (ch === 1) return new Float32Array(ab.getChannelData(0));
   const mono = new Float32Array(n);
   for (let c = 0; c < ch; c++) {
     const d = ab.getChannelData(c);
     for (let i = 0; i < n; i++) mono[i] += d[i] / ch;
   }
-  if (ab.sampleRate === TARGET_SR) return mono;
-  const ratio = ab.sampleRate / TARGET_SR;
-  const out = new Float32Array(Math.floor(n / ratio));
-  if (ratio === 2) {
-    for (let i = 0; i < out.length; i++) {
-      const j = 2 * i;
-      out[i] = 0.25 * (mono[j - 1] || 0) + 0.5 * mono[j] + 0.25 * (mono[j + 1] || 0);
-    }
-  } else {
-    for (let i = 0; i < out.length; i++) {
-      const x = i * ratio, j = Math.floor(x), fr = x - j;
-      out[i] = mono[j] * (1 - fr) + (mono[j + 1] || 0) * fr;
-    }
-  }
-  return out;
+  return mono;
 }
 
-// ---------- worker pool ----------
+// ---------- analysis workers (DSP + MusiCNN emotion model) ----------
+// One worker per ~3 cores (max 2): each holds its own copy of the model.
+const POOL = (navigator.hardwareConcurrency || 2) >= 6 ? 2 : 1;
 const workers = [];
-const queue = [];
 let seq = 0;
 const pending = new Map();
+let readyPromise = null;
+let onStatus = () => {};
+let mlOk = false;
+const queue = [];
 
 function spawn() {
-  const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-  w.busy = false;
+  const w = new Worker(new URL('./analysis-worker.js', import.meta.url));
+  w.busy = true; // until its model is ready
   w.onmessage = (e) => {
-    const { id, features, error } = e.data;
-    const p = pending.get(id);
-    pending.delete(id);
+    const d = e.data;
+    if (d.status) { onStatus(d.status); return; }
+    if (d.ready) { w.busy = false; w.readyResolve?.(d.ready); pump(); return; }
+    const p = pending.get(d.id);
+    pending.delete(d.id);
     w.busy = false;
     pump();
-    if (p) error ? p.reject(new Error(error)) : p.resolve(features);
+    if (p) d.error ? p.reject(new Error(d.error)) : p.resolve(d.features);
   };
-  w.onerror = (e) => { e.preventDefault(); };
+  w.onerror = (e) => {
+    e.preventDefault();
+    w.busy = false;
+    for (const [id, p] of pending) if (p.worker === w) { p.reject(new Error('Analiz motoru hata verdi')); pending.delete(id); }
+    pump();
+  };
   return w;
 }
 
@@ -71,31 +69,45 @@ function pump() {
     if (!w) return;
     const job = queue.shift();
     w.busy = true;
-    w.postMessage({ id: job.id, pcm: job.pcm, sr: TARGET_SR }, [job.pcm.buffer]);
+    pending.get(job.id).worker = w;
+    w.postMessage({ id: job.id, pcm: job.pcm, sr: job.sr }, [job.pcm.buffer]);
   }
 }
 
-function analyse(pcm) {
-  if (!workers.length) {
-    const n = Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 2) - 2));
-    for (let i = 0; i < n; i++) workers.push(spawn());
+// Load the model(s) once; resolves to { ok, backend, error } of the first worker
+export function initAnalysis({ backend = 'auto', status } = {}) {
+  if (status) onStatus = status;
+  if (!readyPromise) {
+    const readies = [];
+    for (let i = 0; i < POOL; i++) {
+      const w = spawn();
+      workers.push(w);
+      readies.push(new Promise((resolve) => { w.readyResolve = resolve; }));
+      w.postMessage({ init: { backend } });
+    }
+    readyPromise = readies[0].then((r) => { mlOk = !!r.ok; return { ...r, workers: POOL }; });
   }
+  return readyPromise;
+}
+
+async function analyse(pcm, sr) {
+  await initAnalysis();
   return new Promise((resolve, reject) => {
     const id = ++seq;
     pending.set(id, { resolve, reject });
-    queue.push({ id, pcm });
+    queue.push({ id, pcm, sr });
     pump();
   });
 }
 
 export async function featuresFor(track, { signal } = {}) {
   const cached = await getFeatures(track.id);
-  if (cached) return cached;
+  if (cached && (cached.ml || !mlOk)) return cached;
   const res = await fetch(track.preview, { signal });
   if (!res.ok) throw new Error(`Önizleme indirilemedi (${res.status})`);
   const buf = await res.arrayBuffer();
   const ab = await decode(buf);
-  const f = await analyse(toMono22k(ab));
+  const f = await analyse(toMono(ab), ab.sampleRate);
   putFeatures(track.id, f);
   return f;
 }

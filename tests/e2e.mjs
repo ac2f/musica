@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const root = new URL('../docs/', import.meta.url).pathname;
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.json': 'application/json', '.bin': 'application/octet-stream' };
 const server = createServer(async (req, res) => {
   const p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '') || 'index.html';
   try { const b = await readFile(join(root, p.endsWith('/') ? p + 'index.html' : p)); res.writeHead(200, { 'content-type': types[extname(p)] || 'application/octet-stream' }); res.end(b); }
@@ -26,21 +26,24 @@ page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resourc
 page.on('response', (r) => { if (r.status() >= 400) console.log('HTTP', r.status(), r.url().slice(0, 90)); });
 const t0 = Date.now();
 try {
-  await page.goto(`http://localhost:${port}/`);
+  await page.goto(`http://localhost:${port}/${process.env.ML ? `?ml=${process.env.ML}` : ''}`);
   await page.screenshot({ path: `${process.env.SHOT_DIR || '/tmp/claude-0/s/783869302775/scratchpad'}/1-home.png` });
   await page.fill('#q', query);
   await page.click('#search-form button[type=submit]');
   await page.waitForSelector('#search-results [data-act=seed]', { timeout: 20000 });
   await page.locator('#search-results [data-act=seed]').first().click();
   await page.click('#tune summary');
-  await page.selectOption('#opt-size', '40');
+  await page.selectOption('#opt-size', process.env.SIZE || '40');
+  if (process.env.PRESET) await page.click(`[data-preset=${process.env.PRESET}]`);
   await page.click('#go');
   await page.waitForSelector('#results .res', { timeout: 120000 });
   await page.waitForFunction(() => !window.__musica.run, null, { timeout: 240000 });
   const s = await page.evaluate(() => ({
-    seed: window.__musica.seeds.map((x) => `${x.artist} – ${x.title} (${Math.round(x.features.bpm)} BPM)`),
+    ml: window.__musica.ml,
+    withML: window.__musica.analysed.filter((t) => t.features.ml).length,
+    seed: window.__musica.seeds.map((x) => `${x.artist} – ${x.title} (${Math.round(x.features.bpm)} BPM) ${JSON.stringify(x.features.ml && { ...x.features.ml.mood, v: x.features.ml.valence, a: x.features.ml.arousal })}`),
     analysed: window.__musica.analysed.length,
-    top: window.__musica.ranked.slice(0, 10).map((t) => `${Math.round(t.score * 100)}  ${t.artist} – ${t.title}  [${Math.round(t.features.bpm)} BPM, ${t.via}]`),
+    top: window.__musica.ranked.slice(0, +(window.TOPN || 15)).map((t) => `${Math.round(t.score * 100)}  ${t.artist} – ${t.title}  [feel ${t.groups.feel?.toFixed(2)} style ${t.groups.style?.toFixed(2)} · ${t.via}]`),
     bottom: window.__musica.ranked.slice(-3).map((t) => `${Math.round(t.score * 100)}  ${t.artist} – ${t.title}`),
   }));
   console.log(JSON.stringify(s, null, 2));
@@ -53,6 +56,7 @@ try {
   // re-weighting must re-rank instantly without re-analysis
   await page.click('[data-preset=groove]');
   const reranked = await page.evaluate(() => window.__musica.ranked.length);
+  if (!process.env.ML && !s.withML) throw new Error('emotion model did not run');
   if (s.analysed < 20) throw new Error(`too few analysed: ${s.analysed}`);
   if (!reranked) throw new Error('re-rank failed');
   if (errors.length) throw new Error('page errors: ' + errors.join(' | '));
