@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Musica: sesine göre benzer şarkılar</title>
+<meta name="description" content="Bir şarkı seç; Musica aday şarkıların önizlemelerini telefonunda dinleyip tını, ritim, armoni ve enerjiye göre en çok benzeyenleri bulur. Sonuçları Spotify veya Apple Music'te aç.">
+<meta name="theme-color" content="#e8452c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Musica">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="currentColor"/><circle cx="32" cy="32" r="21" fill="none" stroke="var(--band)" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="32" r="15" fill="none" stroke="var(--band)" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="32" r="8" fill="var(--band)"/></svg>
+      <h1>Musica</h1>
+      <nav class="tabs" role="tablist">
+        <button role="tab" id="tab-discover" aria-selected="true">Keşfet</button>
+        <button role="tab" id="tab-favs" aria-selected="false">Kaydedilenler <span id="fav-count"></span></button>
+      </nav>
+    </div>
+    <p class="lede">Bir şarkı seç. Musica aday şarkıların önizlemelerini telefonunda dinler ve <b>sesi</b> en çok benzeyenleri bulur: tını, ritim, armoni, enerji. Tür etiketlerine ya da başkalarının dinlediklerine bakmaz.</p>
+    <form id="search-form" class="search" autocomplete="off">
+      <label for="q" class="sr">Şarkı ara</label>
+      <input id="q" name="q" type="search" enterkeyhint="search" placeholder="Şarkı adı ya da Spotify / Apple linki">
+      <button type="button" id="paste" class="ghost" title="Panodan yapıştır">Yapıştır</button>
+      <button type="submit" class="primary">Ara</button>
+    </form>
+  </div>
+</header>
+
+<main class="wrap" id="view-discover">
+  <section id="search-results" class="search-results" hidden></section>
+
+  <section id="seed-area" class="seed-area" hidden>
+    <div class="row-head">
+      <h2>Başlangıç şarkıları</h2>
+      <span class="muted small">En fazla 3; birden fazlası karışım yapar</span>
+    </div>
+    <div id="seeds" class="seeds"></div>
+
+    <details id="tune" class="tune">
+      <summary>Neye göre benzesin?</summary>
+      <div class="presets" id="presets"></div>
+      <div id="sliders" class="sliders"></div>
+      <div class="opts">
+        <label class="opt"><span>Keşif genişliği</span>
+          <select id="opt-wide"><option value="1">Geniş (çevrenin çevresi + tür listesi)</option><option value="0">Yakın (ilişkili sanatçılar + radyo)</option></select></label>
+        <label class="opt"><span>Analiz edilecek aday</span>
+          <select id="opt-size"><option>40</option><option selected>80</option><option>120</option><option>160</option></select></label>
+        <label class="opt"><span>Apple Music ülkesi</span>
+          <select id="opt-country"><option value="tr">Türkiye</option><option value="us">ABD</option><option value="gb">Birleşik Krallık</option><option value="de">Almanya</option><option value="nl">Hollanda</option><option value="fr">Fransa</option></select></label>
+        <label class="check"><input type="checkbox" id="opt-same"> Aynı sanatçının diğer şarkılarını da dahil et</label>
+      </div>
+    </details>
+
+    <button id="go" class="go primary">Benzerlerini bul</button>
+  </section>
+
+  <section id="progress" class="progress" hidden>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="progress-line"><span id="status">Hazırlanıyor</span><button id="stop" class="link">Durdur</button></div>
+  </section>
+
+  <section id="results-area" hidden>
+    <div class="row-head">
+      <h2 id="results-title">Sesine en çok benzeyenler</h2>
+      <button id="copy-results" class="link">Listeyi kopyala</button>
+    </div>
+    <ol id="results" class="results"></ol>
+  </section>
+
+  <section id="empty" class="empty">
+    <div class="how">
+      <div><b>1</b><span>Şarkıyı ara ya da Spotify / Apple Music linkini yapıştır. Android'de Spotify'dan <i>Paylaş → Musica</i> da olur.</span></div>
+      <div><b>2</b><span>Musica benzer sanatçıların, onların çevresinin ve tür listelerinin 30 saniyelik önizlemelerini indirip analiz eder.</span></div>
+      <div><b>3</b><span>Sonuçlar ses parmak izine göre sıralanır. Ağırlıkları değiştirince liste anında yeniden sıralanır.</span></div>
+    </div>
+  </section>
+</main>
+
+<main class="wrap" id="view-favs" hidden>
+  <div class="row-head">
+    <h2>Kaydedilenler</h2>
+    <button id="copy-favs" class="link">Listeyi kopyala</button>
+  </div>
+  <ol id="favs" class="results"></ol>
+  <p id="favs-empty" class="muted">Henüz kaydedilen şarkı yok. Sonuçlardaki ♥ düğmesiyle kaydedebilirsin.</p>
+</main>
+
+<footer class="wrap foot muted small">
+  Veri: Deezer ve iTunes açık API'leri. Analiz tamamen cihazında yapılır, sunucu yok.
+  <span id="install-hint"></span>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<audio id="player" preload="none"></audio>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
