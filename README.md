@@ -9,6 +9,8 @@ Tek dokunuşla Spotify'da veya Apple Music'te açar.
 - **Analiz cihazında yapılır.** Adayların 30 saniyelik önizlemeleri indirilir ve telefonda sinyal işleme ile karşılaştırılır.
 - **Duygu modeli.** İnsan duygu etiketleriyle eğitilmiş MusiCNN (Essentia) modeli telefonda çalışır; zıt hisli bir şarkı, sesi benzese bile üst sıralara çıkamaz.
 - **Ayarlanabilir benzerlik.** Duygu, müzikal karakter, tını, doku, ritim, armoni ve enerji ağırlıkları; hazır ayarlar: *Aynı his* (varsayılan), *Aynı tarz*, *Ses rengi*, *Groove*.
+- **Geçmiş.** Her keşif analiz edilen tüm şarkılarla birlikte cihazda saklanır (en fazla 40 arama). Eski bir aramayı açtığında sonuçlar yeniden analiz edilmeden anında gelir; ağırlıkları değiştirip yeniden sıralayabilirsin.
+- **Zevk profili.** ♥ ile beğendiğin şarkılardan, arattığın şarkıya hangi açıdan (duygu, karakter, tını, ritim…) benzeyenleri sevdiğini öğrenir. Bunu “Benim zevkim” ayarı olarak sunar ve aramalarda beğenilerinin hissine yakın şarkıları öne çıkarır.
 - **Karışım modu.** En fazla 3 başlangıç şarkısı seçilebilir; sonuçlar bu şarkıların ortak sesine göre sıralanır.
 
 Ayrıntılı mühendislik ve tasarım planı: [PROJE_PLANI.md](PROJE_PLANI.md)
@@ -35,7 +37,8 @@ Uygulama `docs/` klasöründe, derleme adımı olmayan statik bir PWA'dır. GitH
 2. Doğru şarkıyı **Seç**, ardından **Benzerlerini bul**'a dokun.
 3. Sonuçlar analiz ilerledikçe sıralanır (80 aday için Wi-Fi'da yaklaşık 20–40 sn).
    Her sonuçta benzerlik puanı, beş boyutun ayrı ayrı benzerliği, tempo ve ton bilgisi bulunur.
-4. ▶ önizleme dinle · **Spotify** / **Apple Music** ile aç · **＋ Tohum** ile o şarkıdan keşfe devam et · ♥ kaydet.
+4. ▶ önizleme dinle · **Spotify** / **Apple Music** ile aç · **＋ Tohum** ile o şarkıdan keşfe devam et · ♥ beğen.
+6. **Geçmiş** sekmesinden eski aramaları aç. **Beğeniler** sekmesinde zevk profilini gör ve “Bu ağırlıklarla keşfet”e dokun.
 5. **Neye göre benzesin?** bölümünde hazır ayarları (Ses rengi, Groove, Duygu) ya da kaydırıcıları kullan.
 
 Mobil veri notu: ilk kullanımda duygu modeli ve TensorFlow.js için bir kerelik yaklaşık 6 MB indirilir (sonra önbellekte).

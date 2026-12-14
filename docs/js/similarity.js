@@ -146,7 +146,8 @@ export function compare(fa, fb, va, vb, ctx, weights = DEFAULT_WEIGHTS) {
 }
 
 // Rank candidates against one or more seeds. items: [{id, features}]
-export function rank(seeds, candidates, weights) {
+// opts.taste: (mu) => (ml) => 0..1 personal taste similarity; opts.alpha: its share of the score
+export function rank(seeds, candidates, weights, opts = {}) {
   const all = [...seeds, ...candidates];
   if (!seeds.length || !candidates.length) return [];
   const vecs = new Map(all.map((t) => [t.id, vectorize(t.features)]));
@@ -159,6 +160,8 @@ export function rank(seeds, candidates, weights) {
     for (const t of withML) for (let i = 0; i < dim; i++) mu[i] += t.features.ml.emb[i] / withML.length;
   }
   const ctx = { scaler, mu };
+  const taste = opts.taste ? opts.taste(mu) : null;
+  const alpha = opts.alpha ?? 0.2;
   return candidates
     .map((c) => {
       const per = seeds.map((s) => compare(s.features, c.features, vecs.get(s.id), vecs.get(c.id), ctx, weights));
@@ -167,7 +170,10 @@ export function rank(seeds, candidates, weights) {
         const vals = per.map((p) => p.groups[id]).filter((v) => v != null);
         if (vals.length) groups[id] = vals.reduce((a, v) => a + v, 0) / vals.length;
       }
-      return { ...c, score: per.reduce((a, p) => a + p.total, 0) / per.length, groups };
+      let score = per.reduce((a, p) => a + p.total, 0) / per.length;
+      const t = taste ? taste(c.features.ml) : null;
+      if (t != null) score = (1 - alpha) * score + alpha * t;
+      return { ...c, score, groups, taste: t };
     })
     .sort((a, b) => b.score - a.score);
 }

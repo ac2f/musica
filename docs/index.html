@@ -26,7 +26,8 @@
       <h1>Musica</h1>
       <nav class="tabs" role="tablist">
         <button role="tab" id="tab-discover" aria-selected="true">Keşfet</button>
-        <button role="tab" id="tab-favs" aria-selected="false">Kaydedilenler <span id="fav-count"></span></button>
+        <button role="tab" id="tab-history" aria-selected="false">Geçmiş</button>
+        <button role="tab" id="tab-favs" aria-selected="false">Beğeniler <span id="fav-count"></span></button>
       </nav>
     </div>
     <p class="lede">Bir şarkı seç. Musica aday şarkıların önizlemelerini telefonunda dinler ve <b>hissettirdiği</b> en yakın olanları bulur: duygu, müzikal karakter, ritim ve ses rengi. Tür etiketlerine ya da başkalarının dinlediklerine bakmaz.</p>
@@ -40,6 +41,10 @@
 </header>
 
 <main class="wrap" id="view-discover">
+  <div id="history-banner" class="banner" hidden>
+    <span id="history-label"></span>
+    <button id="history-back" class="link">Geçmişe dön</button>
+  </div>
   <section id="search-results" class="search-results" hidden></section>
 
   <section id="seed-area" class="seed-area" hidden>
@@ -61,6 +66,7 @@
         <label class="opt"><span>Apple Music ülkesi</span>
           <select id="opt-country"><option value="tr">Türkiye</option><option value="us">ABD</option><option value="gb">Birleşik Krallık</option><option value="de">Almanya</option><option value="nl">Hollanda</option><option value="fr">Fransa</option></select></label>
         <label class="check"><input type="checkbox" id="opt-same"> Aynı sanatçının diğer şarkılarını da dahil et</label>
+        <label class="check"><input type="checkbox" id="opt-personal"> Beğendiğim şarkıların hissine yakın olanları öne çıkar</label>
       </div>
     </details>
 
@@ -89,19 +95,29 @@
   </section>
 </main>
 
-<main class="wrap" id="view-favs" hidden>
+<main class="wrap" id="view-history" hidden>
   <div class="row-head">
-    <h2>Kaydedilenler</h2>
+    <h2>Geçmiş aramalar</h2>
+    <span class="muted small">Bu cihazda saklanır · en fazla 40 arama</span>
+  </div>
+  <ol id="history" class="history"></ol>
+  <p id="history-empty" class="muted">Henüz kayıtlı arama yok. Yaptığın her keşif burada saklanır; açtığında sonuçlar yeniden analiz edilmeden gelir.</p>
+</main>
+
+<main class="wrap" id="view-favs" hidden>
+  <section id="taste" class="taste"></section>
+  <div class="row-head">
+    <h2>Beğendiğin şarkılar</h2>
     <button id="copy-favs" class="link">Listeyi kopyala</button>
   </div>
   <ol id="favs" class="results"></ol>
-  <p id="favs-empty" class="muted">Henüz kaydedilen şarkı yok. Sonuçlardaki ♥ düğmesiyle kaydedebilirsin.</p>
+  <p id="favs-empty" class="muted">Henüz beğendiğin şarkı yok. Sonuçlardaki ♥ düğmesiyle kaydet; Musica beğenilerinden zevkini öğrenir.</p>
 </main>
 
 <footer class="wrap foot muted small">
   Veri: Deezer ve iTunes açık API'leri. Duygu modeli: Essentia MusiCNN (MTG, Universitat Pompeu Fabra, CC BY-NC-ND 4.0). Analiz tamamen cihazında yapılır, sunucu yok.
   <span id="install-hint"></span>
-  <span>Sürüm 1.1.0</span>
+  <span>Sürüm 1.2.0</span>
 </footer>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

@@ -81,6 +81,21 @@ Teşhis: el yapımı DSP ölçümleri duyguyu ayırt edemiyordu (puanlar 52–60
 - Sonuç: aynı örnekte ilk sıralar karanlık ve atmosferik parçalar oldu (Low, Roger Waters "Amused to Death",
   Bowie "Space Oddity", King Crimson); neşeli parçalar en altta. Puan aralığı 9–73'e açıldı.
 
+## Sürüm 1.2: geçmiş ve zevk profili
+- **Geçmiş**: IndexedDB'de `runmeta` (liste için özet) ve `runs` (tohumlar, analiz edilen tüm adaylar ve özellikleri, ağırlıklar).
+  Arama sürerken her 15 şarkıda bir, bitince ve durdurulunca kaydedilir. En fazla 40 arama tutulur; tarayıcıdan kalıcı depolama izni istenir.
+  Açılan eski arama yeniden analiz edilmeden sıralanır (yaklaşık 0,1 sn).
+- **Önizleme linkleri**: Deezer linkleri yaklaşık 15 dakikada geçersiz oluyor. Çalarken ve analizden önce eski linkler otomatik tazelenir
+  (iOS için dokunma anında sessiz bir sesle oynatma izni korunur).
+- **Zevk öğrenme** (`js/taste.js`):
+  1. *Bağlamsal kaldıraç*: her beğenide, şarkının arattığın şarkıya grup bazlı benzerliği ve o aramadaki tüm adayların ortalaması saklanır.
+     Grup başına ortalama fark (kaldıraç), o boyutun senin için önemini gösterir. Önem = 1 + kaldıraç / 0,15 (0,1 ile 2 arası).
+  2. *Tutarlılık* (eski beğeniler için yedek yöntem): beğenilerin kendi aralarındaki grup benzerliği, rastgele aday çiftleriyle karşılaştırılır.
+  3. Güven = min(1, beğeni sayısı / 10). Arama ağırlığı = güven × öğrenilen + (1 − güven) × varsayılan.
+  4. *Kişiselleştirme*: aday puanının %20'si, beğenilerinden en yakın 3 tanesine olan duygu (%60) ve karakter (%40) benzerliğinden gelir.
+- Testler: öğrenme yönü (duygu ↑, tını ↓), en az beğeni eşiği, kişiselleştirmenin sıralamaya etkisi; uçtan uca test beğeni,
+  yeniden yükleme, geçmişten açma ve eskimiş önizleme linkinin tazelenmesini kapsıyor.
+
 ## Yol haritası (sonraki adımlar)
 - Spotify'a çalma listesi aktarma (kullanıcının kendi Spotify geliştirici uygulamasıyla PKCE; isteğe bağlı)
 - Bölüm bazlı analiz (nakarat ve kıta ayrımı)

@@ -125,3 +125,32 @@ input[type=range] { width: 100%; accent-color: var(--band); height: 32px; }
 .toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translate(-50%, 140%); background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 14px; font-size: 15px; max-width: calc(100vw - 32px); transition: transform .25s, visibility .25s; z-index: 9; visibility: hidden; }
 .toast.show { transform: translate(-50%, 0); visibility: visible; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* history */
+.banner { margin-top: 18px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-radius: 14px; background: var(--card); border-left: 4px solid var(--band); font-size: 14px; }
+.history { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.run { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: var(--card); }
+.run-covers { display: flex; }
+.run-covers img { width: 48px; height: 48px; border-radius: 9px; object-fit: cover; background: var(--line); }
+.run-covers img + img { margin-left: -22px; box-shadow: -2px 0 0 var(--card); }
+.run-title { font-weight: 700; line-height: 1.25; }
+.run-meta { font-size: 13px; color: var(--muted); }
+.run-top { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run .x { background: none; border: 1px solid var(--line); border-radius: 999px; width: 44px; height: 44px; font-size: 18px; }
+.run-body { display: block; min-width: 0; overflow: hidden; text-align: start; }
+.run-body > span { display: block; }
+.run-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; overflow: hidden; border: 0; background: none; padding: 0; text-align: start; min-height: 48px; color: inherit; font: inherit; }
+
+/* taste profile */
+.taste { margin-top: 22px; padding: 16px; border-radius: 18px; background: var(--card); }
+.taste h2 { margin-bottom: 6px; }
+.taste p { margin: 6px 0; }
+.tbars { display: grid; gap: 8px; margin: 12px 0; }
+.tbar { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 2.6em; gap: 10px; align-items: center; font-size: 14px; }
+.tbar i { display: block; height: 8px; border-radius: 9px; background: var(--line); overflow: hidden; }
+.tbar i b { display: block; height: 100%; border-radius: 9px; }
+.tbar output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag { padding: 4px 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+.taste .primary { background: var(--band); min-height: 48px; width: 100%; margin-top: 6px; }
+.tastehit { color: var(--band); font-weight: 700; }

@@ -1,5 +1,8 @@
 // Download a 30 s preview, decode it on the phone, hand mono PCM to the analysis worker.
 import { getFeatures, putFeatures } from './store.js';
+import { refreshPreview } from './sources.js';
+
+const STALE_MS = 12 * 60 * 1000;
 
 let decodeCtx = null;
 
@@ -103,6 +106,7 @@ async function analyse(pcm, sr) {
 export async function featuresFor(track, { signal } = {}) {
   const cached = await getFeatures(track.id);
   if (cached && (cached.ml || !mlOk)) return cached;
+  if (track.dzId && !(Date.now() - (track.fetchedAt || 0) < STALE_MS)) await refreshPreview(track);
   const res = await fetch(track.preview, { signal });
   if (!res.ok) throw new Error(`Önizleme indirilemedi (${res.status})`);
   const buf = await res.arrayBuffer();

@@ -1,9 +1,10 @@
-import { searchTracks, parseLink, resolveLink, spotifySearchUrl, appleSearchUrl, appleMusicLink } from './sources.js';
+import { searchTracks, parseLink, resolveLink, spotifySearchUrl, appleSearchUrl, appleMusicLink, refreshPreview } from './sources.js';
 import { candidatePool } from './candidates.js';
 import { featuresFor, initAnalysis } from './audio.js';
 import { GROUPS, DEFAULT_WEIGHTS, PRESETS, rank, explain, moodTags } from './similarity.js';
 import { keyName } from './features.js';
-import { load, save } from './store.js';
+import { load, save, saveRun, listRuns, getRun, deleteRun, persistStorage } from './store.js';
+import { learnWeights, moodProfile, tasteScorer, baselineOf, MIN_LIKES } from './taste.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,8 +22,13 @@ const state = {
   apple: load('apple', {}),
   run: null,
   lastSearch: [],
+  rankedAll: [],
+  runId: null, // id of the search shown (new or from history)
+  viewing: null, // history summary when an old search is open
+  profile: null, // learned taste (weights) from likes
+  pool: [], // reference tracks for taste learning when no search is open
 };
-const settings = { wide: '1', size: '80', country: 'tr', same: false, ...load('settings', {}) };
+const settings = { wide: '1', size: '80', country: 'tr', same: false, personal: true, ...load('settings', {}) };
 
 // ---------- toast ----------
 let toastTimer;
@@ -37,10 +43,26 @@ function toast(msg) {
 // ---------- audio preview ----------
 const player = $('#player');
 let playingId = null;
-function togglePlay(track, btn) {
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+const STALE_MS = 12 * 60 * 1000;
+async function togglePlay(track) {
   if (playingId === track.id && !player.paused) { player.pause(); return; }
-  player.src = track.preview;
-  player.play().then(() => { playingId = track.id; markPlaying(); }).catch(() => toast('Önizleme oynatılamadı'));
+  playingId = track.id;
+  const stale = track.dzId && !(Date.now() - (track.fetchedAt || 0) < STALE_MS);
+  try {
+    if (stale) {
+      // keep the gesture's permission to play (iOS) while we fetch a fresh signed link
+      player.src = SILENT;
+      player.play().catch(() => {});
+      await refreshPreview(track);
+      if (playingId !== track.id) return;
+    }
+    player.src = track.preview;
+    await player.play();
+    markPlaying();
+  } catch {
+    if (playingId === track.id) { playingId = null; toast('Önizleme oynatılamadı'); }
+  }
 }
 function markPlaying() {
   document.querySelectorAll('.cover-btn').forEach((b) => b.classList.toggle('playing', b.dataset.id === playingId && !player.paused));
@@ -87,7 +109,7 @@ async function onSearch(e) {
 function addSeed(t) {
   if (state.seeds.some((s) => s.id === t.id)) { toast('Bu şarkı zaten seçili'); return; }
   if (state.seeds.length >= 3) state.seeds.shift();
-  const { features, score, groups, ...clean } = t;
+  const { score, groups, taste, likeCtx, ...clean } = t;
   state.seeds.push(clean);
   save('seeds', state.seeds);
   $('#search-results').hidden = true;
@@ -109,17 +131,23 @@ function renderSeeds() {
 }
 
 // ---------- tuning UI ----------
+function presets() {
+  return state.profile ? [...PRESETS, { id: 'mine', label: 'Benim zevkim', w: state.profile.weights }] : PRESETS;
+}
 function renderTune() {
-  $('#presets').innerHTML = PRESETS.map((p) => `<button data-preset="${p.id}" aria-pressed="${GROUPS.every((g) => Math.abs((p.w[g.id] ?? 0) - state.weights[g.id]) < 1e-6)}">${p.label}</button>`).join('');
+  $('#presets').innerHTML = presets().map((p) => `<button data-preset="${p.id}" aria-pressed="${GROUPS.every((g) => Math.abs((p.w[g.id] ?? 0) - state.weights[g.id]) < 1e-6)}">${p.label}</button>`).join('');
   $('#sliders').innerHTML = GROUPS.map((g) => `<label class="slider"><b><span class="dot" style="background:${COLORS[g.id]}"></span><span>${g.label}<small>${g.hint}</small></span></b><input type="range" min="0" max="2" step="0.1" id="w-${g.id}" value="${state.weights[g.id]}"><output id="o-${g.id}">${state.weights[g.id].toFixed(1)}</output></label>`).join('');
   $('#opt-wide').value = settings.wide;
   $('#opt-size').value = settings.size;
   $('#opt-country').value = settings.country;
   $('#opt-same').checked = settings.same;
+  $('#opt-personal').checked = settings.personal;
+  $('#opt-personal').disabled = !state.profile;
+  $('#opt-personal').parentElement.title = state.profile ? '' : `En az ${MIN_LIKES} şarkıyı beğenince açılır`;
 }
 function refreshPresetState() {
   document.querySelectorAll('#presets button').forEach((b) => {
-    const p = PRESETS.find((x) => x.id === b.dataset.preset);
+    const p = presets().find((x) => x.id === b.dataset.preset);
     b.setAttribute('aria-pressed', String(GROUPS.every((g) => Math.abs((p.w[g.id] ?? 0) - state.weights[g.id]) < 1e-6)));
   });
 }
@@ -132,6 +160,11 @@ async function discover() {
   state.run = ctrl;
   state.analysed = [];
   state.ranked = [];
+  state.rankedAll = [];
+  state.runId = Date.now();
+  state.viewing = null;
+  $('#history-banner').hidden = true;
+  persistStorage();
   const size = +settings.size;
   $('#go').disabled = true;
   $('#progress').hidden = false;
@@ -199,14 +232,16 @@ async function discover() {
       if (ctrl.signal.aborted) return;
       setProgress(done / Math.max(size, found), `${state.analysed.length} şarkı analiz edildi · ${found} aday bulundu`);
       scheduleRank();
+      if (state.analysed.length % 15 === 0) persistRun(true);
     }
   };
   await Promise.all([producer, ...Array.from({ length: 4 }, worker)]);
   if (state.run === ctrl) {
     rerank();
-    setProgress(1, `Bitti: ${state.analysed.length} şarkı sesine göre karşılaştırıldı${failed ? ` (${failed} önizleme açılamadı)` : ''}`);
+    setProgress(1, `Bitti: ${state.analysed.length} şarkı karşılaştırıldı ve geçmişe kaydedildi${failed ? ` (${failed} önizleme açılamadı)` : ''}`);
   }
   finishRun(ctrl);
+  persistRun(false);
 }
 
 function finishRun(ctrl) {
@@ -232,7 +267,9 @@ function scheduleRank() {
 function rerank() {
   const seeds = state.seeds.filter((s) => s.features);
   if (!seeds.length || state.analysed.length < 6) return;
-  state.ranked = rank(seeds, state.analysed, state.weights).slice(0, 60);
+  const opts = settings.personal && state.profile && state.favs.length >= 2 ? { taste: (mu) => tasteScorer(state.favs, mu), alpha: 0.2 } : {};
+  state.rankedAll = rank(seeds, state.analysed, state.weights, opts);
+  state.ranked = state.rankedAll.slice(0, 60);
   renderResults();
   appleResolver();
 }
@@ -255,7 +292,8 @@ function resultRow(t, seed) {
   if (seed && t.groups) {
     const ex = explain(seed, t);
     const mood = f.ml ? `His: ${esc(moodTags(f.ml).join(', '))} · ` : '';
-    why = `<div class="why">${mood}en çok ${esc(ex.best.join(' ve '))} benziyor · ${Math.round(f.bpm)} BPM (seçilen: ${ex.tempo[0]}) · ${esc(keyName(f))} · <span title="Aday kaynağı">${esc(t.via)}</span></div>`;
+    const hit = t.taste != null && t.taste > 0.75 ? '<span class="tastehit">♥ zevkine yakın</span> · ' : '';
+    why = `<div class="why">${hit}${mood}en çok ${esc(ex.best.join(' ve '))} benziyor · ${Math.round(f.bpm)} BPM (seçilen: ${ex.tempo[0]}) · ${esc(keyName(f))} · <span title="Aday kaynağı">${esc(t.via)}</span></div>`;
   } else if (f) {
     const mood = f.ml ? `His: ${esc(moodTags(f.ml).join(', '))} · ` : '';
     why = `<div class="why">${mood}${Math.round(f.bpm)} BPM · ${esc(keyName(f))}</div>`;
@@ -276,6 +314,7 @@ function renderFavs() {
   $('#fav-count').textContent = state.favs.length ? `(${state.favs.length})` : '';
   $('#favs-empty').hidden = state.favs.length > 0;
   $('#favs').innerHTML = state.favs.map((t) => resultRow(remember(t))).join('');
+  $('#favs-empty').textContent = state.favs.length ? '' : 'Henüz beğendiğin şarkı yok. Sonuçlardaki ♥ düğmesiyle kaydet; Musica beğenilerinden zevkini öğrenir.';
 }
 
 // Upgrade Apple Music search links to direct track links (iTunes: ~20 req/min)
@@ -315,7 +354,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act],[data-preset]');
   if (!el) return;
   if (el.dataset.preset) {
-    const p = PRESETS.find((x) => x.id === el.dataset.preset);
+    const p = presets().find((x) => x.id === el.dataset.preset);
     state.weights = { ...p.w };
     save('weights', state.weights);
     renderTune();
@@ -334,8 +373,17 @@ document.addEventListener('click', (e) => {
       break;
     case 'fav': {
       const i = state.favs.findIndex((f) => f.id === t.id);
-      if (i >= 0) state.favs.splice(i, 1); else state.favs.unshift({ ...t });
+      if (i >= 0) state.favs.splice(i, 1);
+      else {
+        const fav = { ...t, likedAt: Date.now() };
+        delete fav.score; delete fav.taste; delete fav.groups;
+        if (t.groups && state.rankedAll.length >= 10 && state.rankedAll.some((r) => r.id === t.id)) {
+          fav.likeCtx = { groups: t.groups, base: baselineOf(state.rankedAll), runId: state.runId, seed: state.seeds.map((x) => x.title).join(' + ') };
+        }
+        state.favs.unshift(fav);
+      }
       save('favs', state.favs);
+      updateProfile();
       document.querySelectorAll(`[data-act="fav"][data-id="${CSS.escape(t.id)}"]`).forEach((b) => { b.classList.toggle('on', i < 0); b.setAttribute('aria-pressed', String(i < 0)); });
       renderFavs();
       if (i < 0) appleResolver();
@@ -357,9 +405,10 @@ for (const [sel, k] of [['#opt-wide', 'wide'], ['#opt-size', 'size'], ['#opt-cou
   $(sel).addEventListener('change', (e) => { settings[k] = e.target.value; save('settings', settings); if (k === 'country') { state.apple = {}; save('apple', {}); } });
 }
 $('#opt-same').addEventListener('change', (e) => { settings.same = e.target.checked; save('settings', settings); });
+$('#opt-personal').addEventListener('change', (e) => { settings.personal = e.target.checked; save('settings', settings); rerank(); });
 $('#search-form').addEventListener('submit', onSearch);
 $('#go').addEventListener('click', discover);
-$('#stop').addEventListener('click', () => { state.run?.abort(); setProgress(1, `Durduruldu: ${state.analysed.length} şarkı analiz edildi`); });
+$('#stop').addEventListener('click', () => { state.run?.abort(); setProgress(1, `Durduruldu: ${state.analysed.length} şarkı analiz edildi ve geçmişe kaydedildi`); persistRun(false); });
 $('#copy-results').addEventListener('click', () => copy(listText(state.ranked)));
 $('#copy-favs').addEventListener('click', () => copy(listText(state.favs)));
 $('#paste').addEventListener('click', async () => {
@@ -367,20 +416,146 @@ $('#paste').addEventListener('click', async () => {
 });
 
 function showTab(which) {
-  const favs = which === 'favs';
-  $('#view-discover').hidden = favs;
-  $('#view-favs').hidden = !favs;
-  $('#tab-discover').setAttribute('aria-selected', String(!favs));
-  $('#tab-favs').setAttribute('aria-selected', String(favs));
-  if (favs) renderFavs();
+  for (const v of ['discover', 'history', 'favs']) {
+    $(`#view-${v}`).hidden = v !== which;
+    $(`#tab-${v}`).setAttribute('aria-selected', String(v === which));
+  }
+  if (which === 'favs') { renderFavs(); renderTaste(); }
+  if (which === 'history') renderHistory();
+  window.scrollTo(0, 0);
 }
 $('#tab-discover').addEventListener('click', () => showTab('discover'));
+$('#tab-history').addEventListener('click', () => showTab('history'));
 $('#tab-favs').addEventListener('click', () => showTab('favs'));
+$('#history-back').addEventListener('click', () => showTab('history'));
+
+// ---------- search history ----------
+const slim = (t) => {
+  const { score, groups, taste, likeCtx, ...rest } = t;
+  return rest;
+};
+let saving = Promise.resolve();
+function persistRun(partial) {
+  if (state.viewing || !state.runId || state.analysed.length < 6) return;
+  const seeds = state.seeds.filter((s) => s.features);
+  const meta = {
+    id: state.runId,
+    at: state.runId,
+    seeds: seeds.map((x) => ({ title: x.title, artist: x.artist, cover: x.cover })),
+    count: state.analysed.length,
+    top: state.ranked.slice(0, 3).map((t) => `${t.artist} – ${t.title}`),
+    partial,
+  };
+  const full = { id: state.runId, at: state.runId, seeds: seeds.map(slim), tracks: state.analysed.map(slim), weights: state.weights, settings: { ...settings } };
+  saving = saving.then(() => saveRun(meta, full)).catch(() => {});
+  return saving;
+}
+
+const fmtDate = (ms) => new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+async function renderHistory() {
+  const runs = await listRuns();
+  $('#history-empty').hidden = runs.length > 0;
+  $('#history').innerHTML = runs.map((r) => `<li class="run">
+    <button class="run-main" data-run="${r.id}" aria-label="Aramayı aç">
+      <span class="run-covers">${r.seeds.slice(0, 3).map((s) => `<img src="${esc(s.cover)}" alt="" loading="lazy">`).join('')}</span>
+      <span class="run-body">
+        <span class="run-title">${esc(r.seeds.map((s) => s.title).join(' + '))}</span>
+        <span class="run-meta">${esc(r.seeds.map((s) => s.artist).join(', '))} · ${esc(fmtDate(r.at))} · ${r.count} şarkı${r.partial ? ' (yarım kaldı)' : ''}</span>
+        <span class="run-top">${r.top.length ? `En üstte: ${esc(r.top.join(' · '))}` : ''}</span>
+      </span>
+    </button>
+    <button class="x" data-delrun="${r.id}" aria-label="Aramayı sil">×</button>
+  </li>`).join('');
+}
+
+async function openRun(id) {
+  if (state.run) { toast('Önce süren aramayı durdur'); return; }
+  const run = await getRun(id);
+  if (!run) { toast('Bu arama bulunamadı'); renderHistory(); return; }
+  state.seeds = run.seeds;
+  save('seeds', state.seeds);
+  state.analysed = run.tracks.map(remember);
+  state.runId = run.id;
+  state.viewing = { id: run.id, at: run.at };
+  $('#history-label').textContent = `Geçmiş arama · ${fmtDate(run.at)} · ${run.tracks.length} şarkı`;
+  $('#history-banner').hidden = false;
+  $('#progress').hidden = true;
+  $('#search-results').hidden = true;
+  showTab('discover');
+  renderSeeds();
+  rerank();
+  if (!state.ranked.length) toast('Bu aramada yeterli sonuç yok');
+}
+
+document.addEventListener('click', async (e) => {
+  const open = e.target.closest('[data-run]');
+  if (open) { openRun(+open.dataset.run); return; }
+  const del = e.target.closest('[data-delrun]');
+  if (del) {
+    await deleteRun(+del.dataset.delrun);
+    if (state.viewing?.id === +del.dataset.delrun) { state.viewing = null; $('#history-banner').hidden = true; }
+    renderHistory();
+    toast('Arama silindi');
+  }
+});
+
+// ---------- taste profile ----------
+async function tastePool() {
+  if (state.analysed.length >= 10) return state.analysed;
+  if (!state.pool.length) {
+    const [last] = await listRuns();
+    const run = last ? await getRun(last.id) : null;
+    state.pool = run?.tracks || [];
+  }
+  return state.pool;
+}
+
+async function updateProfile() {
+  const before = JSON.stringify(state.profile?.weights || null);
+  state.profile = learnWeights(state.favs, await tastePool());
+  renderTune();
+  if (!$('#view-favs').hidden) renderTaste();
+  if (settings.personal && JSON.stringify(state.profile?.weights || null) !== before) rerank();
+}
+
+function renderTaste() {
+  const box = $('#taste');
+  const p = state.profile;
+  const mood = moodProfile(state.favs);
+  if (!p) {
+    const need = Math.max(0, MIN_LIKES - state.favs.length);
+    box.innerHTML = `<h2>Zevk profilin</h2><p class="muted">${need ? `${need} şarkı daha beğenince` : 'Biraz daha beğeni toplanınca'} Musica, beğendiğin şarkıların arattığın şarkıya hangi açıdan benzediğini öğrenip aramalarını buna göre ayarlar.</p>`;
+    return;
+  }
+  const label = (id) => GROUPS.find((g) => g.id === id).label.toLocaleLowerCase('tr');
+  const top = p.top.map(label), low = p.low.map(label);
+  const sentence = top.length
+    ? `Beğendiğin şarkılar en çok <b>${esc(top.join(' ve '))}</b> bakımından öne çıkıyor${low.length ? `; <b>${esc(low.join(' ve '))}</b> senin için daha az belirleyici görünüyor` : ''}.`
+    : 'Beğenilerin henüz belirgin bir yöne işaret etmiyor; dengeli ağırlıklar öneriliyor.';
+  const shown = GROUPS.filter((g) => p.lifts[g.id] != null);
+  box.innerHTML = `<h2>Zevk profilin</h2>
+    <p>${sentence}</p>
+    ${mood ? `<div class="tags">${moodTags(mood).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}<span class="tag">valans ${mood.valence.toFixed(1)} · enerji ${mood.arousal.toFixed(1)}</span></div>` : ''}
+    <p class="muted small">Senin için önemi (1,0 = ortalama):</p>
+    <div class="tbars">${shown.map((g) => `<div class="tbar"><span>${g.label}</span><i><b style="width:${Math.round((p.importance[g.id] / 2) * 100)}%;background:${COLORS[g.id]}"></b></i><output>${p.importance[g.id].toFixed(1)}</output></div>`).join('')}</div>
+    <p class="muted small">${p.n} beğeniden öğrenildi (güven %${Math.round(p.confidence * 100)}; beğeni arttıkça artar). Arama ağırlıkları “Benim zevkim” ayarı olarak keşif ekranında hazır${settings.personal ? '; ayrıca aramalarda beğenilerinin hissine yakın şarkılar biraz öne çıkarılıyor' : ''}.</p>
+    <button class="primary" id="apply-taste">Bu ağırlıklarla keşfet</button>`;
+  $('#apply-taste').onclick = () => {
+    state.weights = { ...p.weights };
+    save('weights', state.weights);
+    renderTune();
+    showTab('discover');
+    rerank();
+    toast('“Benim zevkim” ağırlıkları uygulandı');
+  };
+}
 
 // ---------- boot ----------
 renderTune();
 renderSeeds();
 renderFavs();
+updateProfile();
 
 // Android share target / deep link: ?text=...&url=...
 const params = new URLSearchParams(location.search);

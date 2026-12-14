@@ -17,7 +17,7 @@ const port = server.address().port;
 const query = process.argv[2] || 'Radiohead Weird Fishes';
 const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined;
 
-const browser = await chromium.launch({ proxy });
+const browser = await chromium.launch({ proxy, args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 const errors = [];
@@ -56,6 +56,30 @@ try {
   // re-weighting must re-rank instantly without re-analysis
   await page.click('[data-preset=groove]');
   const reranked = await page.evaluate(() => window.__musica.ranked.length);
+  // --- likes -> taste profile ---
+  for (const i of [0, 1, 2]) await page.locator('#results [data-act=fav]').nth(i).click();
+  await page.click('#tab-favs');
+  await page.waitForSelector('#apply-taste', { timeout: 10000 });
+  const taste = await page.locator('#taste').innerText();
+  console.log('TASTE:', taste.replace(/\s+/g, ' ').slice(0, 400));
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/4-taste.png` });
+  // --- reload -> history -> reopen without re-analysis ---
+  await page.reload();
+  await page.click('#tab-history');
+  await page.waitForSelector('#history [data-run]', { timeout: 10000 });
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/5-history.png` });
+  const t1 = Date.now();
+  await page.locator('#history [data-run]').first().click();
+  await page.waitForSelector('#results .res', { timeout: 10000 });
+  const reopened = await page.evaluate(() => ({ n: window.__musica.ranked.length, banner: document.querySelector('#history-label').textContent, mine: !!document.querySelector('[data-preset=mine]') }));
+  console.log('REOPENED in', Date.now() - t1, 'ms', JSON.stringify(reopened));
+  if (!reopened.n || !reopened.mine) throw new Error('history reopen / taste preset failed');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/6-reopened.png` });
+  // expired preview links must be refreshed on play
+  await page.evaluate(() => { for (const t of window.__musica.ranked) t.fetchedAt = 0; });
+  await page.locator('#results [data-act=play]').first().click();
+  await page.waitForFunction(() => !document.querySelector('#player').paused && /dzcdn/.test(document.querySelector('#player').src), null, { timeout: 15000 });
+  console.log('preview refreshed and playing');
   if (!process.env.ML && !s.withML) throw new Error('emotion model did not run');
   if (s.analysed < 20) throw new Error(`too few analysed: ${s.analysed}`);
   if (!reranked) throw new Error('re-rank failed');

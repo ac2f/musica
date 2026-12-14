@@ -63,6 +63,7 @@ export function normTrack(t, via = '') {
     isrc: t.isrc,
     link: t.link,
     via,
+    fetchedAt: Date.now(), // Deezer preview URLs expire after ~15 minutes
   };
 }
 
@@ -138,4 +139,12 @@ export async function resolveLink(link, country) {
     return { query: j.title, hint: { title: j.title }, thumb: j.thumbnail_url };
   }
   throw new Error('Bu link türü desteklenmiyor; şarkı adını yazarak arayın');
+}
+
+// Fresh preview URL for a stored track (Deezer signs preview links for ~15 minutes)
+export async function refreshPreview(track) {
+  if (!track.dzId) return track.preview;
+  const fresh = await trackById(track.dzId);
+  if (fresh?.preview) { track.preview = fresh.preview; track.fetchedAt = Date.now(); }
+  return track.preview;
 }
